@@ -1,0 +1,14 @@
+# CircuitPython device backups and local-only configuration
+device-backups/
+settings.toml
+
+# Python tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# MEMENTO-created media / sidecar records copied out of the device
+captures/
+*.jpg
+*.jpeg
+*.remem
