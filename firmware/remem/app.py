@@ -166,6 +166,7 @@ class RememApp:
                 print("SD card removed")
                 self.pycam.unmount_sd_card()
                 self.memories = []
+                self.selected_index = 0
                 self._message("SD REMOVED", color=0xFF3030, pause=0.5)
             elif self.pycam.card_detect.rose:
                 print("SD card inserted")

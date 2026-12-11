@@ -48,9 +48,10 @@ def list_sidecars(directory="/sd"):
         names = os.listdir(directory)
     except OSError:
         return []
+    base = directory.rstrip("/\\")
     paths = []
     for name in names:
         if name.lower().endswith(SIDECAR_EXTENSION):
-            paths.append(directory + "/" + name)
+            paths.append((base + "/" + name) if base else name)
     paths.sort()
     return paths

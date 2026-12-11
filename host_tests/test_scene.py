@@ -58,3 +58,17 @@ def test_different_scene_is_rejected():
     different = scene.fingerprint(vertical_bands())
 
     assert scene.compare(reference, different)["similarity"] < scene.DEFAULT_MATCH_THRESHOLD
+
+
+def test_scene_validation_and_mismatch_shapes():
+    try:
+        scene.fingerprint(checker(), columns=1, rows=2)
+    except ValueError as err:
+        assert "2x2" in str(err)
+    else:
+        raise AssertionError("Expected ValueError for grid smaller than 2x2")
+
+    fp_a = scene.fingerprint(checker(), columns=4, rows=4)
+    fp_b = scene.fingerprint(checker(), columns=6, rows=4)
+    assert scene.compare(fp_a, fp_b)["similarity"] == 0
+    assert scene.compare({}, fp_a)["similarity"] == 0

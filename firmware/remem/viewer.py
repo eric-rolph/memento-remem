@@ -33,7 +33,7 @@ def show_photo(pycam, path, seconds=4):
     decoder = JpegDecoder()
     bitmap = displayio.Bitmap(pycam.display.width, pycam.display.height, 65535)
     bitmap.fill(0)
-    image_height, image_width = decoder.open(path)
+    image_width, image_height = decoder.open(path)
     scale, x_value, y_value, source_x, source_y = _fit(bitmap, image_width, image_height)
     decoder.decode(bitmap, x=x_value, y=y_value, x1=source_x, y1=source_y, scale=scale)
     pycam.blit(bitmap, y_offset=0)

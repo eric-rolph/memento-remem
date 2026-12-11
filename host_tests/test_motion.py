@@ -45,3 +45,21 @@ def test_empty_gesture_is_rejected():
         assert "at least one" in str(error)
     else:
         raise AssertionError("Expected a ValueError for an empty gesture")
+
+
+def test_motion_energy_and_length_mismatch():
+    sig = motion.make_signature(gesture())
+    assert motion.energy(sig) > 0.0
+    assert motion.energy({}) == 0.0
+
+    shorter = motion.make_signature(gesture()[:3])
+    result = motion.compare(sig, shorter)
+    assert result["similarity"] < 100
+    assert motion.compare({}, sig)["similarity"] == 0
+
+    try:
+        motion.make_signature(gesture(), quantum=0.0)
+    except ValueError as error:
+        assert "positive" in str(error)
+    else:
+        raise AssertionError("Expected ValueError for non-positive quantum")
