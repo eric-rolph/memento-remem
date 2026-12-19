@@ -58,3 +58,61 @@ def test_load_rejects_bad_schema_or_missing_keys(tmp_path):
     )
     with pytest.raises(ValueError, match="Malformed"):
         storage.load(str(missing))
+
+
+def test_save_writes_atomically_and_preserves_existing_on_failure(tmp_path, monkeypatch):
+    photo = tmp_path / "remem0000.jpg"
+    scene_v1 = {"columns": 2, "rows": 2, "luma": [1, 2, 3, 4], "chroma": [8, 8, 8, 8]}
+    motion_v1 = {"samples": [[0, 0, 0], [1, 2, 3]]}
+    sidecar = pathlib.Path(storage.save(str(photo), scene_v1, motion_v1))
+    assert not (tmp_path / "remem0000.remem.tmp").exists()
+
+    def fail_replace(src, dst):
+        raise OSError("Simulated write error")
+
+    monkeypatch.setattr(storage.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="Simulated"):
+        storage.save(str(photo), {"columns": 2, "rows": 2, "luma": [9, 9, 9, 9], "chroma": [0, 0, 0, 0]}, motion_v1)
+
+    assert not (tmp_path / "remem0000.remem.tmp").exists()
+    assert storage.load(str(sidecar))["scene"] == scene_v1
+
+
+def test_save_falls_back_when_os_replace_is_missing(tmp_path, monkeypatch):
+    photo = tmp_path / "remem0001.jpg"
+    scene_v1 = {"columns": 2, "rows": 2, "luma": [1, 2, 3, 4], "chroma": [8, 8, 8, 8]}
+    scene_v2 = {"columns": 2, "rows": 2, "luma": [5, 6, 7, 8], "chroma": [1, 1, 1, 1]}
+    motion = {"samples": [[0, 0, 0]]}
+
+    sidecar = storage.save(str(photo), scene_v1, motion)
+    monkeypatch.delattr(storage.os, "replace", raising=False)
+    storage.save(str(photo), scene_v2, motion)
+
+    assert not pathlib.Path(sidecar + ".tmp").exists()
+    assert storage.load(sidecar)["scene"] == scene_v2
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        "corrupt",
+        {"schema_version": True, "photo_path": "a.jpg", "scene": {"luma": [1], "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "", "scene": {"luma": [1], "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": 123, "scene": {"luma": [1], "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": [], "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": "bad", "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": [1, 2], "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": [True], "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"columns": 1, "rows": 2, "luma": [1], "chroma": [1]}, "motion": {"samples": [[0, 0, 0]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": [1], "chroma": [1]}, "motion": []},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": [1], "chroma": [1]}, "motion": {"samples": []}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": [1], "chroma": [1]}, "motion": {"samples": [[1, 2]]}},
+        {"schema_version": 1, "photo_path": "a.jpg", "scene": {"luma": [1], "chroma": [1]}, "motion": {"samples": [[True, 0, 0]]}},
+    ],
+)
+def test_load_rejects_corrupt_schema_types(tmp_path, payload):
+    bad = tmp_path / "corrupt.remem"
+    bad.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError):
+        storage.load(str(bad))

@@ -2,6 +2,7 @@
 """RE:MEM application flow for the Adafruit MEMENTO camera."""
 
 import gc
+import os
 import time
 
 import adafruit_pycamera
@@ -14,6 +15,14 @@ GESTURE_SECONDS = 2.0
 GESTURE_SAMPLES = 25
 SCENE_THRESHOLD = 68
 MOTION_THRESHOLD = 72
+
+
+def _file_exists(path):
+    try:
+        os.stat(path)
+        return True
+    except OSError:
+        return False
 
 
 class RememApp:
@@ -63,6 +72,8 @@ class RememApp:
 
     def capture_memory(self):
         """Enroll the framed scene, then a deliberate two-second gesture."""
+        photo_path = None
+        saved = False
         try:
             self._message("ANCHORING\nSCENE", color=0x00DDEE)
             scene_signature = self._preview_fingerprint()
@@ -77,6 +88,7 @@ class RememApp:
             self.pycam.tone(720, 0.06)
             motion_signature = self._record_gesture()
             storage.save(photo_path, scene_signature, motion_signature)
+            saved = True
             self.refresh_memories()
             self.selected_index = len(self.memories) - 1
             self.pycam.tone(1200, 0.08)
@@ -84,11 +96,22 @@ class RememApp:
             self._message("RE:MEM\nSAVED", color=0x00DD44, pause=0.7)
         except RuntimeError as error:
             print("Capture failed:", error)
-            self._message("NEED SD CARD", color=0xFF3030, pause=1.2)
+            message = str(error).lower()
+            if "preview" in message:
+                self._message("NO PREVIEW", color=0xFF3030, pause=1.2)
+            elif "sd" in message or "card" in message or "did not create a file" in message:
+                self._message("NEED SD CARD", color=0xFF3030, pause=1.2)
+            else:
+                self._message("SAVE FAILED", color=0xFF3030, pause=1.2)
         except Exception as error:  # Hardware failures should leave a readable on-device trace.
             print("Capture failed:", repr(error))
             self._message("SAVE FAILED", color=0xFF3030, pause=1.2)
         finally:
+            if photo_path and not saved:
+                try:
+                    os.remove(photo_path)
+                except OSError:
+                    pass
             gc.collect()
             self.pycam.live_preview_mode()
 
@@ -101,6 +124,11 @@ class RememApp:
 
         try:
             record = storage.load(self.memories[self.selected_index])
+            photo_path = record["photo_path"]
+            if not _file_exists(photo_path):
+                self._message("PHOTO MISSING", color=0xFF3030, pause=1.0)
+                return
+
             self._message("FIND THE\nSIGHTLINE", color=0x00DDEE)
             live_scene = self._preview_fingerprint()
             scene_result = scene.compare(record["scene"], live_scene)
@@ -123,13 +151,41 @@ class RememApp:
             self.pycam.tone(1100, 0.06)
             self.pycam.tone(1600, 0.10)
             self._message("REMEMBERED", color=0x00DD44, pause=0.25)
-            show_photo(self.pycam, record["photo_path"])
+            card_event = show_photo(self.pycam, photo_path)
+            if card_event == "removed":
+                self._on_card_removed()
+            elif card_event == "inserted":
+                self._on_card_inserted()
+        except RuntimeError as error:
+            print("Recall failed:", error)
+            if "preview" in str(error).lower():
+                self._message("NO PREVIEW", color=0xFF3030, pause=1.0)
+            else:
+                self._message("READ FAILED", color=0xFF3030, pause=1.0)
         except Exception as error:
             print("Recall failed:", repr(error))
             self._message("READ FAILED", color=0xFF3030, pause=1.0)
         finally:
             gc.collect()
             self.pycam.live_preview_mode()
+
+    def _on_card_removed(self):
+        print("SD card removed")
+        self.pycam.unmount_sd_card()
+        self.memories = []
+        self.selected_index = 0
+        self._message("SD REMOVED", color=0xFF3030, pause=0.5)
+
+    def _on_card_inserted(self):
+        print("SD card inserted")
+        self._message("MOUNTING\nSD", color=0xFFFFFF)
+        try:
+            self.pycam.mount_sd_card()
+            self.refresh_memories()
+            self._message("SD READY", color=0x00DD44, pause=0.4)
+        except OSError as error:
+            print("SD mount failed:", error)
+            self._message("SD FAILED", color=0xFF3030, pause=0.8)
 
     def _select_next(self, step):
         if not self.memories:
@@ -163,21 +219,10 @@ class RememApp:
                 self.recall_selected()
 
             if self.pycam.card_detect.fell:
-                print("SD card removed")
-                self.pycam.unmount_sd_card()
-                self.memories = []
-                self.selected_index = 0
-                self._message("SD REMOVED", color=0xFF3030, pause=0.5)
+                self._on_card_removed()
+                self.pycam.live_preview_mode()
             elif self.pycam.card_detect.rose:
-                print("SD card inserted")
-                self._message("MOUNTING\nSD", color=0xFFFFFF)
-                try:
-                    self.pycam.mount_sd_card()
-                    self.refresh_memories()
-                    self._message("SD READY", color=0x00DD44, pause=0.4)
-                except OSError as error:
-                    print("SD mount failed:", error)
-                    self._message("SD FAILED", color=0xFF3030, pause=0.8)
+                self._on_card_inserted()
                 self.pycam.live_preview_mode()
 
 
