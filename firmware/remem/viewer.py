@@ -30,20 +30,32 @@ def _fit(bitmap, image_width, image_height):
 
 def show_photo(pycam, path, seconds=4):
     """Decode and display a photo briefly, allowing shutter/select to dismiss it."""
-    decoder = JpegDecoder()
-    bitmap = displayio.Bitmap(pycam.display.width, pycam.display.height, 65535)
-    bitmap.fill(0)
-    image_width, image_height = decoder.open(path)
-    scale, x_value, y_value, source_x, source_y = _fit(bitmap, image_width, image_height)
-    decoder.decode(bitmap, x=x_value, y=y_value, x1=source_x, y1=source_y, scale=scale)
-    pycam.blit(bitmap, y_offset=0)
-
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        pycam.keys_debounce()
-        if pycam.shutter.fell or pycam.select.fell:
-            break
-        time.sleep(0.02)
-
-    del bitmap
     gc.collect()
+    decoder = JpegDecoder()
+    bitmap = displayio.Bitmap(pycam.display.width, pycam.display.height, 65536)
+    card_event = None
+    try:
+        bitmap.fill(0)
+        image_width, image_height = decoder.open(path)
+        scale, x_value, y_value, source_x, source_y = _fit(bitmap, image_width, image_height)
+        decoder.decode(bitmap, x=x_value, y=y_value, x1=source_x, y1=source_y, scale=scale)
+        pycam.blit(bitmap, y_offset=0)
+
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            pycam.keys_debounce()
+            card_detect = getattr(pycam, "card_detect", None)
+            if card_detect is not None:
+                if card_detect.fell:
+                    card_event = "removed"
+                    break
+                if card_detect.rose:
+                    card_event = "inserted"
+                    break
+            if pycam.shutter.fell or pycam.select.fell:
+                break
+            time.sleep(0.02)
+    finally:
+        del bitmap
+        gc.collect()
+    return card_event

@@ -44,9 +44,27 @@ if (-not (Test-Path (Join-Path $deviceLib 'adafruit_pycamera'))) {
 }
 
 # Copy support code first; code.py is intentionally last because saving it triggers CircuitPython reload.
+$sourcePackage = Join-Path $firmwareRoot 'remem'
 $targetPackage = Join-Path $deviceLib 'remem'
 New-Item -ItemType Directory -Path $targetPackage -Force | Out-Null
-Copy-Item -Path (Join-Path $firmwareRoot 'remem\*') -Destination $targetPackage -Recurse -Force
+$stalePycache = Join-Path $targetPackage '__pycache__'
+if (Test-Path $stalePycache) {
+    Remove-Item -LiteralPath $stalePycache -Recurse -Force
+}
+Get-ChildItem -Path $sourcePackage -Recurse -File |
+    Where-Object {
+        $_.Extension -notin @('.pyc', '.pyo') -and
+        $_.FullName -notmatch '([\\/])__pycache__([\\/]|$)'
+    } |
+    ForEach-Object {
+        $relativePath = $_.FullName.Substring($sourcePackage.Length).TrimStart('\', '/')
+        $destPath = Join-Path $targetPackage $relativePath
+        $destDir = Split-Path -Parent $destPath
+        if (-not (Test-Path $destDir)) {
+            New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $_.FullName -Destination $destPath -Force
+    }
 Copy-Item -LiteralPath (Join-Path $firmwareRoot 'code.py') -Destination $existingCode -Force
 
 Write-Host "RE:MEM deployed to $targetRoot"
