@@ -1,86 +1,109 @@
 # RE:MEM for Adafruit MEMENTO
 
-RE:MEM is an offline, scene-addressed camera for the [Adafruit MEMENTO](https://learn.adafruit.com/adafruit-memento-camera-board). Instead of browsing a gallery, you return to a similar view and replay a short movement you made when you captured it. Only then does the camera reveal the photo.
+RE:MEM turns the [Adafruit MEMENTO](https://learn.adafruit.com/adafruit-memento-camera-board) camera board into a camera that shows a photo again only when you go back to the same view and repeat a short movement.
 
-It turns a MEMENTO into a small physical memory ritual:
+There is no gallery to browse. The view and your two-second gesture are the way back to each photo, which makes looking at one a small physical memory ritual.
 
-```text
-live scene ──> tiny visual fingerprint ┐
-                                       ├─> .remem sidecar ──> saved JPEG
-LIS3DH motion ─> two-second gesture ──┘
+- **Fully offline.** It needs no phone, GPS, cloud account or machine-learning model, and it doesn't use Wi-Fi or store credentials.
+- **Nothing to wire.** You need the MEMENTO, a microSD card and a USB data cable.
 
-later: similar sightline + replayed gesture ──> reveal
-```
+> [!NOTE]
+> This is a creative recall cue, not a password, encryption or access control. Anyone who can read the SD card can open the JPEG photos and the `.remem` files, which are plain JSON.
 
-This is a creative recall cue, not a password, encryption scheme, or access-control system. Anyone who can read the SD card can open the JPEGs and `.remem` JSON files.
+## How to use it
 
-## Why this is different
-
-MEMENTO examples already cover capture, timelapse, GIF/stop motion, cloud uploads, AI descriptions, remotes, and panorama. RE:MEM combines its low-resolution RGB565 preview with the on-board LIS3DH accelerometer to make the **scene itself an offline address**. It needs no GPS, phone, cloud account, or machine-learning model.
-
-The scoped novelty research is documented in [docs/novelty.md](docs/novelty.md). It found no public GitHub project implementing this exact MEMENTO interaction, while deliberately avoiding an unprovable claim of worldwide uniqueness.
-
-## MVP interaction
+**Save a memory**
 
 1. Frame a place or object in the live view.
-2. Tap **SHUTTER**. RE:MEM saves a coarse visual fingerprint, captures a JPEG, then asks you to make a deliberate two-second camera gesture.
-3. Later, use **UP/DOWN** to choose a memory and press **SELECT**.
-4. Point the camera at the original sightline. If it is similar enough, RE:MEM asks you to repeat its gesture.
-5. A sufficiently close gesture reveals the JPEG briefly on the TFT.
+2. Tap **SHUTTER**. The camera records a coarse fingerprint of the view and takes the photo.
+3. When the screen says `SIGN IT / MOVE 2 SEC`, make a deliberate two-second movement with the camera.
 
-The initial version saves JPEGs and sidecars directly at `/sd/rememNNNN.{jpg,remem}`. It uses 640×480 JPEG capture to keep the first on-device test responsive; change `CAPTURE_RESOLUTION` in [firmware/remem/app.py](firmware/remem/app.py) after validating RAM and SD performance on the actual unit.
+**Bring it back**
 
-## Hardware and firmware
+1. Choose a memory with **UP** or **DOWN**.
+2. Point the camera at the original view **first**, then press **SELECT**. It checks the view straight away.
+3. If the view is similar enough, the screen says `REPEAT / THE SIGN`. Repeat your movement with about the same timing.
+4. A close enough match shows the photo for 4 seconds. Press **SHUTTER** or **SELECT** to close it sooner.
 
-- Adafruit MEMENTO Camera Board with a FAT16/FAT32 microSD card.
-- CircuitPython 9.0.0 final or later. Verify the exact installed version before changing it; the current official board download page is the source of truth.
-- The official MEMENTO starter-project libraries, including `adafruit_pycamera`. See [requirements-device.txt](requirements-device.txt) for the dependency list.
+Each memory is two files on the card: `/sd/rememNNNN.jpg` is the photo, and `/sd/rememNNNN.remem` holds its view fingerprint and gesture.
 
-RE:MEM relies on CircuitPython's built-in `espcamera`, `displayio`, `jpegio`, `bitmaptools`, and `sdcardio` modules for the MEMENTO board build. It does not use Wi-Fi or store credentials.
+## What you need
 
-## Install and deploy
+- Adafruit MEMENTO Camera Board
+- A microSD card formatted as FAT16 or FAT32
+- A USB cable that carries data, not only power
+- CircuitPython 9.0.0 or later, a final release
+- Adafruit's MEMENTO starter bundle, which includes `adafruit_pycamera`. [requirements-device.txt](requirements-device.txt) lists every library
 
-Keep this Git repository on the PC. Treat `CIRCUITPY` as a deployment target, never as the repository itself.
+RE:MEM also uses `espcamera`, `displayio`, `jpegio`, `bitmaptools` and `sdcardio`, which are built into CircuitPython for this board.
 
-1. Follow Adafruit's [CircuitPython installation guide](https://learn.adafruit.com/adafruit-memento-camera-board/install-circuitpython) and install the official MEMENTO starter bundle first.
-2. Insert a FAT16/FAT32 SD card and confirm the stock camera example can capture a photo.
-3. Connect the MEMENTO with a data-capable USB cable. Windows should mount a volume labelled `CIRCUITPY`.
-4. From this project directory, run:
+## Install
+
+The deploy script is for Windows PowerShell. Keep this repository on your PC and treat the `CIRCUITPY` drive as a copy target, never as the repository itself. Back up the board before you update its firmware.
+
+1. Follow Adafruit's [CircuitPython installation guide](https://learn.adafruit.com/adafruit-memento-camera-board/install-circuitpython), then install the MEMENTO starter bundle.
+2. Insert the SD card and check that Adafruit's own camera example can take a photo.
+3. Connect the board by USB. Windows should show a drive called `CIRCUITPY`.
+4. From this project folder, run:
 
    ```powershell
    .\scripts\deploy.ps1
    ```
 
-   The script copies `firmware/remem` to `CIRCUITPY/lib/remem` and writes `firmware/code.py` last, so CircuitPython reloads only after the support package is present. It also backs up any existing device `code.py` and `boot.py` into ignored `device-backups/` before overwriting `code.py`.
+5. Open a serial console to see the start-up messages and the match scores.
 
-5. Open a serial console to read RE:MEM's startup messages and tune the scene and motion thresholds using real captures.
+The script first backs up the board's `code.py` and `boot.py` to `device-backups/`, which Git ignores. It then copies `firmware/remem` to `lib/remem` and writes `code.py` last, so the board restarts only when everything is in place. If it picks the wrong drive, add `-DriveLetter E` with your own letter. On macOS or Linux, copy the same files by hand, `firmware/code.py` last.
 
-If no `CIRCUITPY` volume appears, do not deploy. Reconnect using a known data cable; if necessary, double-press reset to enter the `CAMERABOOT` bootloader before installing CircuitPython. Always back up the board before a firmware update.
+## If something goes wrong
 
-## Local verification
+| What you see | What to do |
+| --- | --- |
+| No `CIRCUITPY` drive | Don't deploy. Try a known data cable. If that fails, double-press reset to enter the `CAMERABOOT` bootloader, then install CircuitPython |
+| `NEED SD CARD` or `SD FAILED` | Check that the card is in and formatted as FAT16 or FAT32 |
+| `NO RE:MEMS` | Nothing is saved on this card yet. Tap SHUTTER to save one |
+| `NOT HERE` and a percentage | The view scored below 68. Match the original framing and light more closely |
+| `SIGN NO` and a percentage | The movement scored below 72. Repeat it with the same shape and timing |
+| `PHOTO MISSING` | The `.remem` file is there but its JPEG isn't |
+| `SAVE FAILED`, `READ FAILED` or `NO PREVIEW` | Read the full error in the serial console |
 
-The matching algorithms are dependency-free and host-tested. From the project root:
+## Tuning
+
+These settings are at the top of [firmware/remem/app.py](firmware/remem/app.py).
+
+| To change | Setting | Now |
+| --- | --- | --- |
+| How closely the view must match | `SCENE_THRESHOLD` | `68` out of 100 |
+| How closely the movement must match | `MOTION_THRESHOLD` | `72` out of 100 |
+| Photo size | `CAPTURE_RESOLUTION` | `2`, which is 640×480 |
+
+The two thresholds are starting points, not calibrated values. Tune them with real captures on your own camera. The small photo size keeps the first on-device test quick. Check memory and SD card speed before you raise it.
+
+**What to expect:** the 12×9 fingerprint is deliberately coarse. It allows for overall brightness, but it is sensitive to framing, big changes in the scene and some lighting changes. It is a cue for the view, not computer vision. The gesture check expects roughly the same timing, so it rewards re-enactment over convenience.
+
+## Why this is different
+
+MEMENTO examples already cover capture, timelapse, GIF and stop motion, cloud uploads, AI descriptions, remotes and panorama. RE:MEM combines the low-resolution preview with the on-board LIS3DH motion sensor, so the **scene itself becomes an offline address**.
+
+A search in July 2026 found no public GitHub project with this exact MEMENTO interaction. That is not a claim that nobody has done it anywhere. See [docs/novelty.md](docs/novelty.md) for the search and its limits.
+
+## Development
+
+The matching code has no dependencies, so its tests run on a PC. You need Python and `pytest`.
 
 ```powershell
 python -m compileall -q firmware
 python -m pytest -q
 ```
 
-The tests cover motion-baseline removal, gesture mismatch rejection, brightness-normalized scene fingerprints, and scene mismatch rejection. They cannot validate camera buffers, the display, the SD card, or threshold feel without the physical MEMENTO.
+The tests cover the view and gesture matching, `.remem` files, photo viewing and the app flow with stand-in hardware. They can't check the real camera, display, SD card or how the thresholds feel.
 
-## Design constraints and next steps
+**Likely next steps**
 
-- The 12×9 fingerprint is deliberately coarse and will be sensitive to framing, large scene changes, and some lighting changes. It is a sightline cue, not computer vision.
-- The two-second gesture matcher expects roughly the same timing. It intentionally rewards re-enactment over convenience.
-- The values `SCENE_THRESHOLD = 68` and `MOTION_THRESHOLD = 72` are starting points, not calibrated claims. Tune them on this particular camera after deployment.
-
-Likely next iterations:
-
-- capture several reference fingerprints per memory for lighting tolerance;
-- add a non-recording microphone-amplitude cue;
-- show an abstract, privacy-preserving memory glyph before the reveal;
-- support a short typed or QR-encoded note as the revealed payload; and
-- add an export tool that creates a visual field journal from the JPEG/sidecar pairs.
+- Several view fingerprints per memory, to cope better with lighting
+- A microphone-level cue that doesn't record sound
+- An abstract memory glyph before the reveal that keeps the photo private
+- A short typed or QR-encoded note as the thing revealed
+- An export tool that makes a visual field journal from the photos and their `.remem` files
 
 ## License
 
